@@ -20,7 +20,6 @@ public class FileReaderCSV {
         List<Integer> entries = entriesToAdd.stream().filter(line -> line[1].equals("F")).map(e -> e[0]).map(f -> Integer.valueOf(f)).collect(Collectors.toList());
 
         Set<Integer> entriesSet = new HashSet<>(entries);
-        System.out.println("hi");
     }
 
     public Set<Long> getNewEntries (String filename) throws Exception{

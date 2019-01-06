@@ -17,6 +17,7 @@ import org.apache.lucene.document.Field;
 import org.apache.lucene.document.FieldType;
 import org.apache.lucene.document.LegacyDoubleField;
 import org.apache.lucene.document.LegacyLongField;
+import org.apache.lucene.document.StoredField;
 import org.apache.lucene.document.StringField;
 import org.apache.lucene.document.TextField;
 import org.apache.lucene.index.IndexWriter;
@@ -29,11 +30,15 @@ import org.json.simple.JSONObject;
 import org.json.simple.JSONValue;
 import org.jsoup.Jsoup;
 import org.jsoup.examples.HtmlToPlainText;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Created by suay on 5/13/14.
  */
 public class LuceneIndexWriter {
+
+    Logger logger = LoggerFactory.getLogger(LuceneIndexWriter.class);
 
     public static final String FIELD_ENGLISH_SHORT = "english_short";
     public static final String FIELD_ENGLISH = "english";
@@ -48,6 +53,8 @@ public class LuceneIndexWriter {
     public LuceneIndexWriter(String indexPath, String jsonFilePath) {
         this.indexPath = indexPath;
         this.jsonFilePath = jsonFilePath;
+        logger.info("Index Path = " + indexPath);
+        logger.info("JSON Input = " + jsonFilePath);
     }
 
     public void createIndex(String newEntriesFile) throws Exception{
@@ -60,10 +67,8 @@ public class LuceneIndexWriter {
         createIndex(null);
     }
 
-
-
     /**
-     * Parse a Json file. The file path should be included in the constructor
+     * Parse a Json definitions file. The file path should be included in the constructor
      */
     public JSONArray parseJSONFile(String jsonFilePath, String newEntriesFile) throws Exception{
 
@@ -84,6 +89,7 @@ public class LuceneIndexWriter {
 
         //if there is a filter file for new entries, then honor the filter
         //else don't worry about filtering
+        logger.info("\nShould honor filter for new entries file " + newEntriesFile + " = " + String.valueOf(newEntriesFile == null));
         if(newEntriesFile!=null){
             Set<Long> newEntries = fileReaderCSV.getNewEntries(
                 newEntriesFile);
@@ -101,8 +107,6 @@ public class LuceneIndexWriter {
             jsonArray.add(jsonObject);
         }
         return jsonArray;
-
-
     }
 
     public boolean openIndex(){
@@ -120,10 +124,10 @@ public class LuceneIndexWriter {
             return true;
         } catch (Exception e) {
             System.err.println("Error opening the index. " + e.getMessage());
+            logger.error("Error opening the index. " + e.getMessage());
 
         }
         return false;
-
     }
 
     /**
@@ -141,6 +145,8 @@ public class LuceneIndexWriter {
                             //place importance on the first X words
                             int leadinLength = 3;
                             String text = (String)object.get(field);
+                            text = pruneBeginningOfString(text);
+
                             String textShort = "";
                             String[] tokens = text.split(" ");
                             if(tokens.length<leadinLength){
@@ -148,6 +154,7 @@ public class LuceneIndexWriter {
                             }else {
                                 for(int i =0; i<leadinLength; i++){
                                     if(i==0){
+                                        //don't count certain words like "to", "a", "an"
                                         if(tokens[i].equalsIgnoreCase("to") || tokens[i].equalsIgnoreCase("a")|| tokens[i].equalsIgnoreCase("an")){
 
                                         }else {
@@ -156,11 +163,10 @@ public class LuceneIndexWriter {
                                     }else {
                                         textShort += tokens[i] + " ";
                                     }
-
                                 }
                             }
 
-                            textShort = pruneBeginningOfString(textShort);
+                            //textShort = pruneBeginningOfString(textShort);
                             String word = textShort.split(" ")[0];
 
                             TextField myFieldLeadin = new TextField(FIELD_ENGLISH_SHORT,textShort, Field.Store.YES);
@@ -177,6 +183,7 @@ public class LuceneIndexWriter {
                             String english = (String) object.get(field);
                             english = english.substring(0, Math.min(english.length(), 100));
                             doc.add(new TextField(field, english, Field.Store.YES));
+                            doc.add(new StoredField("english_orig", (String) object.get(field)));
                         }else {
                             doc.add(new StringField(field, (String) object.get(field), Field.Store.YES));
                         }
@@ -191,20 +198,24 @@ public class LuceneIndexWriter {
                         doc.add(new TextField(field, object.get(field).toString(), Field.Store.YES));
                     }
                 }catch(Exception e){
-                    e.printStackTrace();
                     System.out.println("error with object " + object);
+                    e.printStackTrace();
+                    logger.error("error with object " + object +"\n" + e.getStackTrace());
                 }
             }
             try {
                 indexWriter.addDocument(doc);
             } catch (IOException ex) {
                 System.err.println("Error adding documents to the index. " +  ex.getMessage());
+                logger.error("Error adding documents to the index. " +  ex.getMessage());
             }
         }
     }
 
     public String pruneBeginningOfString(String original){
         String prunedString = original.replace("1) ","");
+        prunedString = prunedString.replaceFirst("\\[ctx\\].*/ctx\\]","").replaceAll("\\[ctx\\]","").replaceAll("\\[","").replaceAll("]","").replaceFirst(":","").replaceFirst(";","").replaceFirst("\"","");
+        prunedString = prunedString.trim();
         //.replace("a ", "").replace("an ", "").replace("the ", "");
         return prunedString;
     }
@@ -218,6 +229,7 @@ public class LuceneIndexWriter {
             indexWriter.close();
         } catch (IOException ex) {
             System.err.println("We had a problem closing the index: " + ex.getMessage());
+            logger.error("We had a problem closing the index: " + ex.getMessage());
         }
     }
 

@@ -4,8 +4,8 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <groupId>LuceneSample</groupId>
-    <artifactId>LuceneSample</artifactId>
+    <groupId>AssyrianDictGen</groupId>
+    <artifactId>AssyrianDictGen</artifactId>
     <version>1.0-SNAPSHOT</version>
 
     <dependencies>
@@ -59,6 +59,11 @@
             <groupId>info.debatty</groupId>
             <artifactId>java-string-similarity</artifactId>
             <version>RELEASE</version>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-nop</artifactId>
+            <version>1.7.25</version>
         </dependency>
 
     </dependencies>
