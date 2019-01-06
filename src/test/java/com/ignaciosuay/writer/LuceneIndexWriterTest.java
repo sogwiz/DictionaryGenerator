@@ -37,6 +37,10 @@ import org.json.simple.JSONObject;
 import org.json.simple.parser.JSONParser;
 import org.jsoup.Jsoup;
 import org.jsoup.examples.HtmlToPlainText;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.testng.TestListenerAdapter;
+import org.testng.TestNG;
 import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.DataProvider;
@@ -49,7 +53,9 @@ import info.debatty.java.stringsimilarity.JaroWinkler;
  * To run this entire test class as an application, the functions are named in alphabetical order because JUnit will run them alphabetically
  * The order in which the tests are run is important if this entire test class is run
  */
-public class LuceneIndexWriterTest {
+public class LuceneIndexWriterTest{
+
+    Logger logger = LoggerFactory.getLogger(LuceneIndexWriterTest.class);
 
     static final int MAX_RESULTS = 30;
     static final String INDEX_PATH = System.getProperty("INDEX_PATH", "indexDir");
@@ -88,10 +94,21 @@ public class LuceneIndexWriterTest {
     ConcurrentMap<String, JSONArray> hashEast;
     ConcurrentMap<String, JSONArray> hashWest;
 
+    public static void main(String[] args) {
+        TestListenerAdapter tla = new TestListenerAdapter();
+        TestNG testng = new TestNG();
+        testng.setTestClasses(new Class[] { LuceneIndexWriterTest.class });
+        testng.addListener(tla);
+        testng.run();
+    }
+
     @BeforeClass
     public void setup(){
         hashEast = new ConcurrentHashMap<String, JSONArray>();
         hashWest = new ConcurrentHashMap<String, JSONArray>();
+        System.out.println("\nCONFIG:\nINDEX_PATH =" + INDEX_PATH );
+        System.out.println("JSON_FILE_PATH = " + JSON_FILE_PATH);
+        System.out.println("DIR_WEST = " + DIR_WEST);
     }
 
     @Test
@@ -102,6 +119,7 @@ public class LuceneIndexWriterTest {
 
             //Check the index has been created successfully
             Path path = new File(INDEX_PATH).toPath();
+            logger.info("Path to index is " + path.getFileName() + " : " + path.toAbsolutePath() + " : " + path.toString());
             Directory indexDirectory = FSDirectory.open(path);
             IndexReader indexReader = DirectoryReader.open(indexDirectory);
 
@@ -114,15 +132,15 @@ public class LuceneIndexWriterTest {
                 System.out.println( "d=" +document);
             }
 
-
         } catch (Exception e) {
             e.printStackTrace();
         }
     }
 
-    //@Test
+    @Test
     public void testQuery() throws Exception{
         String term = "feminine";
+        logger.info("Term is " + term);
         Path path = new File(INDEX_PATH).toPath();
         Directory indexDirectory = FSDirectory.open(path);
         IndexReader indexReader = DirectoryReader.open(indexDirectory);
@@ -379,7 +397,7 @@ public class LuceneIndexWriterTest {
             }
 
             if(!foundMatch && westArray.size()>0){
-                System.out.println("couldn't find match for term " + term);
+                logger.debug("couldn't find match for term " + term);
                 countNoMatch++;
 
                 if(term.length()>=4){

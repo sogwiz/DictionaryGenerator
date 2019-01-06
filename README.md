@@ -14,4 +14,17 @@ If you would like more information about this project, please visit my blog:
 
 http://ignaciosuay.com/getting-started-with-lucene-and-json-indexing/
 
+Jar file execution
+```
+ java 
+ -DFILE_INPUT=/Users/sargonbenjamin/dev/playground/scraper_assyrian/out3.json 
+ -DDIR_WEST=/Users/sargonbenjamin/dev/playground/DictionaryGenerator/src/test/resources/syriac20k 
+ -DINDEX_PATH=/tmp/indexDir 
+ -jar target/AssyrianDictGen-1.0-SNAPSHOT-fat-tests.jar
+```
 
+Build
+```
+mvn package -DskipTests
+
+```

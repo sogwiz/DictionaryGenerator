@@ -58,6 +58,7 @@ public class LuceneIndexWriter {
     }
 
     public void createIndex(String newEntriesFile) throws Exception{
+        logger.info("In create index");
         JSONArray jsonObjects = parseJSONFile(this.jsonFilePath, newEntriesFile);
         openIndex();
         addDocuments(jsonObjects);
