@@ -21,6 +21,7 @@
       <outputDirectory>/</outputDirectory>
       <includes>
         <include>**/*.class</include>
+        <include>dictionary_words20k.csv</include>
       </includes>
       <useDefaultExcludes>true</useDefaultExcludes>
     </fileSet>

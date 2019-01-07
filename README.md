@@ -16,12 +16,15 @@ http://ignaciosuay.com/getting-started-with-lucene-and-json-indexing/
 
 Jar file execution
 ```
- java 
- -DFILE_INPUT=/Users/sargonbenjamin/dev/playground/scraper_assyrian/out3.json 
- -DDIR_WEST=/Users/sargonbenjamin/dev/playground/DictionaryGenerator/src/test/resources/syriac20k 
- -DINDEX_PATH=/tmp/indexDir 
- -jar target/AssyrianDictGen-1.0-SNAPSHOT-fat-tests.jar
+javar -DFILE_INPUT=/Users/sargonbenjamin/dev/playground/scraper_assyrian/out3.json -DDIR_WEST=/Users/sargonbenjamin/dev/playground/DictionaryGenerator/src/test/resources/syriac20k -DINDEX_PATH=/tmp/indexDir -DDIR_OUTPUT=/tmp/dict -jar target/AssyrianDictGen-1.0-SNAPSHOT-fat-tests.jar
+
+With debugging (Must have this at the beginning): -Xdebug -Xrunjdwp:transport=dt_socket,server=y,suspend=y,address=1044 
+ 
 ```
+
+To run in debug mode:
+java -Xdebug -Xrunjdwp:transport=dt_socket,server=y,suspend=y,address=1044 -DFILE_INPUT=/Users/sargonbenjamin/dev/playground/scraper_assyrian/out3.json -DDIR_WEST=/Users/sargonbenjamin/dev/playground/DictionaryGenerator/src/test/resources/syriac20k -DINDEX_PATH=/tmp/indexDir -DDIR_OUTPUT=/tmp/dict -jar target/AssyrianDictGen-1.0-SNAPSHOT-fat-tests.jar
+
 
 Build
 ```
