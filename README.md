@@ -21,7 +21,10 @@ The LuceneIndexWriterTest calls the LuceneIndexWriter to read a master JSON file
 
 It uses a custom FileReaderCSV utility to optionally filter the data, ensuring only new entries are processed.
 
-The LuceneIndexWriter then builds a Lucene index from this data, with specific fields like english_short and english_1word receiving a higher "boost" to improve search relevance.
+The LuceneIndexWriter then builds a Lucene index from this data, with specific fields like english_short and english_1word (beginning of the English definition) receiving a higher "boost" to improve search relevance.
+- english_1word (Boost 50): Highest relevance for exact, first-word matches. For example, if you search for "book" documents where "book" is the first word of the English definition will be ranked much higher than all other matches. 
+- english_short (Boost 10): High relevance for matches within the first few words.
+- english (Default Boost): Standard relevance for matches anywhere else in the definition. This field is not explicitly boosted. It's added as a TextField with Field.Store.YES, which means it uses Lucene's default scoring algorithm (TF-IDF or BM25, depending on the Lucene version) but has a boost of 1.0 by default.
 
 2. Loading the Western Dialect and Cross-Referencing:
 

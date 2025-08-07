@@ -34,7 +34,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * Created by suay on 5/13/14.
+ * responsible for creating and managing the Lucene search index
+ * 
  */
 public class LuceneIndexWriter {
 
@@ -44,10 +45,8 @@ public class LuceneIndexWriter {
     public static final String FIELD_ENGLISH = "english";
     public static final String FIELD_ENGLISH_WORD = "english_1word";
 
-    String indexPath = "";
-
-    String jsonFilePath = "";
-
+    private final String indexPath;
+    private final String jsonFilePath;
     IndexWriter indexWriter = null;
 
     public LuceneIndexWriter(String indexPath, String jsonFilePath) {
@@ -57,6 +56,12 @@ public class LuceneIndexWriter {
         logger.info("JSON Input = " + jsonFilePath);
     }
 
+    /**
+     * Create the index from the JSON file specified in the constructor
+     * If newEntriesFile is not null, it will filter the entries to only include those that are in the newEntriesFile
+     * @param newEntriesFile
+     * @throws Exception
+     */
     public void createIndex(String newEntriesFile) throws Exception{
         logger.info("In create index");
         JSONArray jsonObjects = parseJSONFile(this.jsonFilePath, newEntriesFile);
@@ -64,12 +69,14 @@ public class LuceneIndexWriter {
         addDocuments(jsonObjects);
         finish();
     }
+
     public void createIndex() throws Exception{
         createIndex(null);
     }
 
     /**
      * Parse a Json definitions file. The file path should be included in the constructor
+     * Optionally filters the entries based on a CSV file of new entries.
      */
     public JSONArray parseJSONFile(String jsonFilePath, String newEntriesFile) throws Exception{
 
@@ -85,22 +92,23 @@ public class LuceneIndexWriter {
         List<JSONObject> objects =
             (List<JSONObject>) arrayObjects.stream().map(e -> (JSONObject)e).collect(Collectors.toList());
 
-        FileReaderCSV fileReaderCSV = new FileReaderCSV();
         List<JSONObject> filtered = objects;
 
         //if there is a filter file for new entries, then honor the filter
         //else don't worry about filtering
-        logger.info("\nShould honor filter for new entries file " + newEntriesFile + " = " + String.valueOf(newEntriesFile == null));
         if(newEntriesFile!=null){
+            logger.info("\nHonoring filter for new entries file: " + newEntriesFile);
+            FileReaderCSV fileReaderCSV = new FileReaderCSV();
             Set<Long> newEntries = fileReaderCSV.getNewEntries(
                 newEntriesFile);
             filtered = objects.stream().filter(e -> newEntries.contains(e.get("searchkeynum")))
                 .collect(Collectors.toList());
+        }else {
+            logger.info("\nNo filter file for new entries provided.");
         }
 
         JSONArray jsonArray = new JSONArray();
-        for(int i = 0; i< filtered.size(); i++){
-            JSONObject jsonObject = (JSONObject)filtered.get(i);
+        for(JSONObject jsonObject : filtered){
             String english = jsonObject.get("english").toString();
             jsonObject.put("definition_html", english);
             english = new HtmlToPlainText().getPlainText(Jsoup.parse(english));
@@ -126,13 +134,17 @@ public class LuceneIndexWriter {
         } catch (Exception e) {
             System.err.println("Error opening the index. " + e.getMessage());
             logger.error("Error opening the index. " + e.getMessage());
-
+            return false;
         }
-        return false;
     }
 
     /**
      * Add documents to the index
+     * Iterates through the JSON array and creates a Lucene Document for each entry. It adds each field from the JSONObject as a Lucene Field, specifying the type of field (e.g., TextField, StringField, LegacyLongField) to control how it's indexed and stored
+     * BOOST:
+     * english_1word (Boost 50): Highest relevance for exact, first-word matches.
+     * english_short (Boost 10): High relevance for matches within the first few words.
+     * english (Default Boost): Standard relevance for matches anywhere else in the definition.
      */
     public void addDocuments(JSONArray jsonObjects){
         for(JSONObject object : (List<JSONObject>) jsonObjects){
@@ -140,63 +152,15 @@ public class LuceneIndexWriter {
             for(String field : (Set<String>) object.keySet()){
                 try{
                     //sometimes the field is null
-                    Class type = object.get(field).getClass();
-                    if(type.equals(String.class)){
+                    //Class type = object.get(field).getClass();
+                    Object fieldValue = object.get(field);
+                    //if(type.equals(String.class)){
+                    if(fieldValue != null){
                         if(field.equalsIgnoreCase(FIELD_ENGLISH)) {
-                            //place importance on the first X words
-                            int leadinLength = 3;
-                            String text = (String)object.get(field);
-                            text = pruneBeginningOfString(text);
-
-                            String textShort = "";
-                            String[] tokens = text.split(" ");
-                            if(tokens.length<leadinLength){
-                                textShort= text;
-                            }else {
-                                for(int i =0; i<leadinLength; i++){
-                                    if(i==0){
-                                        //don't count certain words like "to", "a", "an"
-                                        if(tokens[i].equalsIgnoreCase("to") || tokens[i].equalsIgnoreCase("a")|| tokens[i].equalsIgnoreCase("an")){
-
-                                        }else {
-                                            textShort += tokens[i] + " ";
-                                        }
-                                    }else {
-                                        textShort += tokens[i] + " ";
-                                    }
-                                }
-                            }
-
-                            //textShort = pruneBeginningOfString(textShort);
-                            String word = textShort.split(" ")[0];
-
-                            TextField myFieldLeadin = new TextField(FIELD_ENGLISH_SHORT,textShort, Field.Store.YES);
-                            myFieldLeadin.setBoost(10);
-                            doc.add(myFieldLeadin);
-
-                            FieldType myStringType = new FieldType(StringField.TYPE_STORED);
-                            myStringType.setOmitNorms(false);
-                            Field myFieldWordString = new Field(FIELD_ENGLISH_WORD,word, myStringType);
-                            myFieldWordString.setBoost(50);
-                            //Start with a copy of the standard field type
-                            doc.add(myFieldWordString);
-
-                            String english = (String) object.get(field);
-                            english = english.substring(0, Math.min(english.length(), 100));
-                            doc.add(new TextField(field, english, Field.Store.YES));
-                            doc.add(new StoredField("english_orig", (String) object.get(field)));
+                            addEnglishFieldsToDocument(doc, (String) fieldValue);
                         }else {
-                            doc.add(new StringField(field, (String) object.get(field), Field.Store.YES));
+                            addFieldToDocument(doc, field, fieldValue);
                         }
-
-                    }else if(type.equals(Long.class)){
-                        doc.add(new LegacyLongField(field, (long)object.get(field), Field.Store.YES));
-                    }else if(type.equals(Double.class)){
-                        doc.add(new LegacyDoubleField(field, (double)object.get(field), Field.Store.YES));
-                    }else if(type.equals(Boolean.class)){
-                        doc.add(new StringField(field, object.get(field).toString(), Field.Store.YES));
-                    }else if(type.equals(JSONArray.class)){
-                        doc.add(new TextField(field, object.get(field).toString(), Field.Store.YES));
                     }
                 }catch(Exception e){
                     System.out.println("error with object " + object);
@@ -213,6 +177,94 @@ public class LuceneIndexWriter {
         }
     }
 
+    /**
+     * Adds the different versions of the "english" field to the Lucene Document with appropriate boosts.
+     * This encapsulates the complex logic for boosting.
+     *
+     * @param doc The Lucene Document to add fields to.
+     * @param english The original English text from the JSON object.
+     */
+    private void addEnglishFieldsToDocument(Document doc, String english) {
+        // place importance on the first X words
+        int leadinLength = 3;
+        String text = english;
+        text = pruneBeginningOfString(text);
+
+        String textShort = "";
+        String[] tokens = text.split(" ");
+        if (tokens.length < leadinLength) {
+            textShort = text;
+        } else {
+            int tokensToInclude = leadinLength;
+            int startIndex = 0;
+            String firstToken = tokens.length > 0 ? tokens[0].toLowerCase() : "";
+
+            // Check if the first word is an unimportant word and adjust the start index
+            if (tokens.length > 0 && (firstToken.equals("to") || firstToken.equals("a") || firstToken.equals("an")
+                    || firstToken.equals("the"))) {
+                startIndex = 1;
+            }
+
+            // Build the textShort string from the adjusted start index
+            for (int i = startIndex; i < tokens.length && tokensToInclude > 0; i++) {
+                textShort += tokens[i] + " ";
+                tokensToInclude--;
+            }
+        }
+
+        // textShort = pruneBeginningOfString(textShort);
+        String word = textShort.split(" ")[0];
+
+        // 1. Add the first word of the english definition as a StringField with a high
+        // boost (Boost 50)
+        FieldType myStringType = new FieldType(StringField.TYPE_STORED);
+        myStringType.setOmitNorms(false);
+        Field myFieldWordString = new Field(FIELD_ENGLISH_WORD, word, myStringType);
+        myFieldWordString.setBoost(50);
+        // Start with a copy of the standard field type
+        doc.add(myFieldWordString);
+
+        // 2. Add the lead-in words field as a TextField with a boost (Boost 10)
+        TextField myFieldLeadin = new TextField(FIELD_ENGLISH_SHORT, textShort, Field.Store.YES);
+        myFieldLeadin.setBoost(10);
+        doc.add(myFieldLeadin);
+
+        // 3. Add the full, but truncated, english field (Default Boost)
+        String englishTruncated = english.substring(0, Math.min(english.length(), 100));
+        doc.add(new TextField(FIELD_ENGLISH, englishTruncated, Field.Store.YES));
+        doc.add(new StoredField("english_orig", english));
+    }
+
+    /**
+     * Adds a generic field to the Lucene Document based on its type from the JSON object.
+     * This centralizes the logic for type-specific field creation.
+     *
+     * @param doc The Lucene Document to add the field to.
+     * @param fieldName The name of the field.
+     * @param fieldValue The value of the field.
+     */
+    private void addFieldToDocument(Document doc, String fieldName, Object fieldValue) {
+        Class<?> type = fieldValue.getClass();
+        if (type.equals(String.class)) {
+            doc.add(new StringField(fieldName, (String) fieldValue, Field.Store.YES));
+        } else if (type.equals(Long.class)) {
+            doc.add(new LegacyLongField(fieldName, (long) fieldValue, Field.Store.YES));
+        } else if (type.equals(Double.class)) {
+            doc.add(new LegacyDoubleField(fieldName, (double) fieldValue, Field.Store.YES));
+        } else if (type.equals(Boolean.class)) {
+            doc.add(new StringField(fieldName, fieldValue.toString(), Field.Store.YES));
+        } else if (type.equals(JSONArray.class)) {
+            doc.add(new TextField(fieldName, fieldValue.toString(), Field.Store.YES));
+        }
+    }
+
+    /**
+     * Removes common prefixes and special characters from the beginning of a string.
+     * This helps create cleaner, more accurate lead-in text for boosting.
+     *
+     * @param original The original string to prune.
+     * @return The pruned string.
+     */
     public String pruneBeginningOfString(String original){
         String prunedString = original.replace("1) ","");
         prunedString = prunedString.replaceFirst("\\[ctx\\].*/ctx\\]","").replaceAll("\\[ctx\\]","").replaceAll("\\[","").replaceAll("]","").replaceFirst(":","").replaceFirst(";","").replaceFirst("\"","");
